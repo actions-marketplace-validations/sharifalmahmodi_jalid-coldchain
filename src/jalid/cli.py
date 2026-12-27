@@ -1,4 +1,4 @@
-"""Command-line interface: jalid demo|plan|serve|worker|network."""
+"""Command-line interface: jalid demo|plan|gate|serve|worker|network."""
 from __future__ import annotations
 
 import argparse
@@ -50,6 +50,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--db", default="jalid.db")
     w = sub.add_parser("worker"); w.add_argument("--db", default="jalid.db")
     p = sub.add_parser("plan"); p.add_argument("request_json")
+    g = sub.add_parser("gate", help="fail (exit 1) when a candidate dispatch "
+                       "request regresses planned coverage vs a baseline")
+    g.add_argument("--baseline", required=True)
+    g.add_argument("--candidate", required=True)
+    g.add_argument("--max-coverage-drop-pp", type=float, default=2.0)
+    g.add_argument("--max-far-coverage-drop-pp", type=float, default=2.0)
+    g.add_argument("--max-unassigned-increase", type=int, default=0)
+    g.add_argument("--max-km-per-dose-increase-pct", type=float, default=10.0)
+    g.add_argument("--format", choices=["text", "json"], default="text")
     args = ap.parse_args(argv)
     if args.cmd == "demo":
         return _demo(args.hub, args.seed)
@@ -81,6 +90,34 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(plan_to_dict(plan), ensure_ascii=False, indent=2))
         print(arabic_manifest(plan), file=sys.stderr)
         return 0
+    if args.cmd == "gate":
+        from .domain import InputContractError
+        from .gate import compare_requests
+        try:
+            baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+            candidate = json.loads(Path(args.candidate).read_text(encoding="utf-8"))
+            result = compare_requests(
+                baseline, candidate,
+                max_coverage_drop_pp=args.max_coverage_drop_pp,
+                max_far_coverage_drop_pp=args.max_far_coverage_drop_pp,
+                max_unassigned_increase=args.max_unassigned_increase,
+                max_km_per_dose_increase_pct=args.max_km_per_dose_increase_pct)
+        except (OSError, json.JSONDecodeError, InputContractError) as exc:
+            print(f"gate refused: {exc}", file=sys.stderr)
+            return 3
+        if args.format == "json":
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            b, c = result["baseline"], result["candidate"]
+            print(f"coverage {b['coverage_pct']}% -> {c['coverage_pct']}% | "
+                  f"far-band {b['far_coverage_pct']}% -> "
+                  f"{c['far_coverage_pct']}% | unassigned "
+                  f"{b['unassigned']} -> {c['unassigned']} | km/1000 doses "
+                  f"{b['km_per_1000_doses']} -> {c['km_per_1000_doses']}")
+            for v in result["violations"]:
+                print(f"FAIL: {v}")
+            print("gate PASS" if result["passed"] else "gate FAIL")
+        return 0 if result["passed"] else 1
     return 2
 
 
