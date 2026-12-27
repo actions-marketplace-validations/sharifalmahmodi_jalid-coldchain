@@ -68,6 +68,22 @@ table above unchanged, declared not re-run
 ([docs/job-integrity.json](docs/job-integrity.json),
 `scripts/job_integrity_benchmark.py`).
 
+CI dispatch gate (0.6.0): `jalid gate --baseline day.json --candidate
+day-v2.json` plans both requests and fails (exit 1, violations named) when
+planned coverage or far-band coverage drops more than 2pp, unassigned
+facilities increase, or km per planned dose rises more than 10% — so a
+fleet cut or shorter-dated lots cannot silently collapse a dispatch in a
+pipeline. Before, there was no gate subcommand and no GitHub Action:
+`jalid plan` exited 0 on a regressed fixture planning 900/2,500 doses with
+4 facilities unassigned. A composite `action.yml` ships the same gate for
+CI (this repo's own workflow runs it on a passing pair and asserts the
+regressed pair fails); not listed on the Marketplace. Policy gate over
+planned metrics, thresholds operator choice; 28 tests; headline table
+unchanged, declared not re-run ([docs/ci-gate.json](docs/ci-gate.json),
+`scripts/ci_gate_benchmark.py`, fixtures in `examples/ci-gate/`).
+
+![CI dispatch gate](docs/screenshots/08-ci-gate.png)
+
 ![Job integrity](docs/screenshots/07-job-integrity.png)
 
 ![Request contract](docs/screenshots/06-request-contract.png)

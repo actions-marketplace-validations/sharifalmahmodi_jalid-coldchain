@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0 — 2026-12-27
+
+- CI dispatch gate: `jalid gate --baseline --candidate` plans both
+  requests with the same planner and fails (exit 1, violations named)
+  when planned coverage or far-band coverage drops >2pp, unassigned
+  facilities increase, or km per planned dose rises >10% (all
+  configurable; `--format json`; uninterpretable input refused exit 3).
+  Composite `action.yml`; CI runs the shipped action on a passing pair
+  and asserts a regressed pair fails. Before: no gate subcommand, no
+  action, `jalid plan` exited 0 planning 900/2,500 doses with 4
+  unassigned on the regressed fixture (measured live on 0.5.0).
+  Benchmark: `scripts/ci_gate_benchmark.py`, `docs/ci-gate.json`,
+  fixtures `examples/ci-gate/`. Policy gate over planned metrics;
+  headline benchmark unchanged, not re-run. 28 tests.
+
 ## 0.5.0 — 2026-12-26
 
 - Job/HTTP integrity: atomic job claiming under a store lock (10 threads

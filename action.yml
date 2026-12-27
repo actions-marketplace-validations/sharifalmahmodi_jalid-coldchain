@@ -1,0 +1,44 @@
+name: Jalid cold-chain dispatch gate
+description: Fail CI when a candidate dispatch request regresses planned coverage, far-band coverage, unassigned facilities or km per dose versus a baseline request.
+inputs:
+  baseline:
+    description: Baseline dispatch request JSON path
+    required: true
+  candidate:
+    description: Candidate dispatch request JSON path
+    required: true
+  max-coverage-drop-pp:
+    description: Allowed planned-coverage drop in percentage points
+    required: false
+    default: "2"
+  max-far-coverage-drop-pp:
+    description: Allowed far-band coverage drop in percentage points
+    required: false
+    default: "2"
+  max-unassigned-increase:
+    description: Allowed increase in unassigned facilities
+    required: false
+    default: "0"
+  max-km-per-dose-increase-pct:
+    description: Allowed km-per-planned-dose increase in percent
+    required: false
+    default: "10"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install "${{ github.action_path }}"
+    - shell: bash
+      run: >-
+        jalid gate --baseline "${{ inputs.baseline }}"
+        --candidate "${{ inputs.candidate }}"
+        --max-coverage-drop-pp "${{ inputs.max-coverage-drop-pp }}"
+        --max-far-coverage-drop-pp "${{ inputs.max-far-coverage-drop-pp }}"
+        --max-unassigned-increase "${{ inputs.max-unassigned-increase }}"
+        --max-km-per-dose-increase-pct "${{ inputs.max-km-per-dose-increase-pct }}"
+branding:
+  icon: truck
+  color: blue
