@@ -1,0 +1,87 @@
+{
+  "legacy_0_5_0_measured_live": {
+    "gate_subcommand": "invalid choice, exit 2",
+    "action_yml": false,
+    "plan_regressed_exit": 0,
+    "plan_regressed_planned_doses": 900,
+    "plan_regressed_unassigned": [
+      "C1",
+      "C2",
+      "C3",
+      "C4"
+    ]
+  },
+  "passing_exit": 0,
+  "passing": {
+    "baseline": {
+      "hub": "Aden",
+      "demand": 2500,
+      "planned_doses": 2500,
+      "coverage_pct": 100.0,
+      "far_demand": 550,
+      "far_planned_doses": 550,
+      "far_coverage_pct": 100.0,
+      "unassigned": 0,
+      "unassigned_ids": [],
+      "km": 311.3,
+      "km_per_1000_doses": 124.51
+    },
+    "candidate": {
+      "hub": "Aden",
+      "demand": 2500,
+      "planned_doses": 2500,
+      "coverage_pct": 100.0,
+      "far_demand": 550,
+      "far_planned_doses": 550,
+      "far_coverage_pct": 100.0,
+      "unassigned": 0,
+      "unassigned_ids": [],
+      "km": 311.3,
+      "km_per_1000_doses": 124.51
+    },
+    "violations": [],
+    "passed": true
+  },
+  "regressed_exit": 1,
+  "regressed": {
+    "baseline": {
+      "hub": "Aden",
+      "demand": 2500,
+      "planned_doses": 2500,
+      "coverage_pct": 100.0,
+      "far_demand": 550,
+      "far_planned_doses": 550,
+      "far_coverage_pct": 100.0,
+      "unassigned": 0,
+      "unassigned_ids": [],
+      "km": 311.3,
+      "km_per_1000_doses": 124.51
+    },
+    "candidate": {
+      "hub": "Aden",
+      "demand": 2500,
+      "planned_doses": 900,
+      "coverage_pct": 36.0,
+      "far_demand": 550,
+      "far_planned_doses": 0,
+      "far_coverage_pct": 0.0,
+      "unassigned": 4,
+      "unassigned_ids": [
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ],
+      "km": 3.6,
+      "km_per_1000_doses": 3.97
+    },
+    "violations": [
+      "coverage dropped 64.0pp (100.0% -> 36.0%), allowed 2.0pp",
+      "far-band coverage dropped 100.0pp (100.0% -> 0.0%), allowed 2.0pp",
+      "unassigned facilities increased by 4 (0 -> 4: ['C1', 'C2', 'C3', 'C4']), allowed 0"
+    ],
+    "passed": false
+  },
+  "missing_candidate_exit": 3,
+  "residual": "policy gate over planned metrics, not realised outcomes; thresholds are operator choice"
+}
