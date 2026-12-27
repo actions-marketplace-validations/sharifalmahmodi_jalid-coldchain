@@ -359,3 +359,37 @@ def test_worker_survives_unexpected_planning_error(tmp_path, monkeypatch):
     row = store.db.execute("SELECT status, result FROM jobs WHERE job_id=?",
                            (jid,)).fetchone()
     assert row[0] == "failed" and "solver exploded" in row[1]
+
+
+def _gate_bodies():
+    import copy
+    base = _request_payload()
+    return base, copy.deepcopy(base)
+
+
+def test_gate_passes_identical_and_fails_fleet_cut():
+    # 0.6.0: a fleet cut that drops coverage/far-band coverage and leaves
+    # facilities unassigned must fail by name; identical passes.
+    from jalid.gate import compare_requests
+    base, cand = _gate_bodies()
+    assert compare_requests(base, cand)["passed"] is True
+    cand["vehicles"] = [{"vid": "V1", "capacity": 10}]
+    result = compare_requests(base, cand)
+    assert result["passed"] is False
+    assert any("coverage dropped" in v for v in result["violations"])
+    # partial service: the facility is served 10/300, not unassigned —
+    # coverage, not the unassigned count, is what catches this cut.
+
+
+def test_gate_cli_exit_codes(tmp_path):
+    import json as _json
+    from jalid.cli import main
+    base, cand = _gate_bodies()
+    b = tmp_path / "b.json"; c = tmp_path / "c.json"
+    b.write_text(_json.dumps(base)); c.write_text(_json.dumps(cand))
+    assert main(["gate", "--baseline", str(b), "--candidate", str(c)]) == 0
+    cand["vehicles"] = [{"vid": "V1", "capacity": 10}]
+    c.write_text(_json.dumps(cand))
+    assert main(["gate", "--baseline", str(b), "--candidate", str(c)]) == 1
+    assert main(["gate", "--baseline", str(b),
+                 "--candidate", str(tmp_path / "missing.json")]) == 3
