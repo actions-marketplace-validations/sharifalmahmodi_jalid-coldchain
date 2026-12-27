@@ -1,5 +1,6 @@
 name: Jalid cold-chain dispatch gate
-description: Fail CI when a candidate dispatch request regresses planned coverage, far-band coverage, unassigned facilities or km per dose versus a baseline request.
+description: "Fail CI when a dispatch request regresses coverage, far-band coverage, unassigned facilities or km per dose vs baseline."
+author: "Sharif Ahmed Mohammed Musaed AL-MAHMODI"
 inputs:
   baseline:
     description: Baseline dispatch request JSON path
