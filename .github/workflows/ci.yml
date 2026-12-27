@@ -14,3 +14,17 @@ jobs:
       - run: pip install pytest && pip install -e .
       - run: python -m pytest tests -q
       - run: jalid demo --hub Aden --seed 1 > /dev/null
+  dispatch-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          baseline: examples/ci-gate/baseline.json
+          candidate: examples/ci-gate/candidate-pass.json
+      - name: regressed dispatch must fail the gate
+        shell: bash
+        run: |
+          if jalid gate --baseline examples/ci-gate/baseline.json --candidate examples/ci-gate/candidate-regressed.json; then
+            echo "gate unexpectedly passed a regressed dispatch"; exit 1
+          fi
