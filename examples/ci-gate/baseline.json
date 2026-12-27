@@ -1,0 +1,96 @@
+{
+  "hub": "Aden",
+  "seed": 7,
+  "facilities": [
+    {
+      "id": "H1",
+      "name": "مستشفى الجمهورية",
+      "kind": "hospital",
+      "lat": 12.79,
+      "lon": 45.03,
+      "demand": 1200
+    },
+    {
+      "id": "C1",
+      "name": "مركز صحي خور مكسر",
+      "kind": "clinic",
+      "lat": 12.83,
+      "lon": 45.05,
+      "demand": 400
+    },
+    {
+      "id": "C2",
+      "name": "وحدة صحية ريفية",
+      "kind": "clinic",
+      "lat": 13.05,
+      "lon": 44.85,
+      "demand": 350
+    },
+    {
+      "id": "C3",
+      "name": "مركز صحي بعيد",
+      "kind": "clinic",
+      "lat": 13.35,
+      "lon": 44.55,
+      "demand": 300
+    },
+    {
+      "id": "C4",
+      "name": "عيادة بعيدة",
+      "kind": "clinic",
+      "lat": 13.55,
+      "lon": 44.35,
+      "demand": 250
+    }
+  ],
+  "lots": [
+    {
+      "lot_id": "short-dated",
+      "doses": 900,
+      "expiry_hours": 11.0,
+      "thermal_budget": 3.0
+    },
+    {
+      "lot_id": "routine",
+      "doses": 3000,
+      "expiry_hours": 500.0,
+      "thermal_budget": 8.0
+    }
+  ],
+  "vehicles": [
+    {
+      "vid": "V1",
+      "capacity": 3000
+    },
+    {
+      "vid": "V2",
+      "capacity": 3000
+    }
+  ],
+  "hourly_temps": [
+    28.0,
+    28.0,
+    28.0,
+    28.0,
+    28.0,
+    28.0,
+    28.0,
+    28.75,
+    29.5,
+    30.25,
+    31.0,
+    31.75,
+    32.5,
+    33.25,
+    34.0,
+    33.25,
+    32.5,
+    31.75,
+    31.0,
+    30.25,
+    29.5,
+    28.75,
+    28.0,
+    28.0
+  ]
+}
