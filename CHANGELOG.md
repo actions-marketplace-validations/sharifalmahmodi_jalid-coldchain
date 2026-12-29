@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.0 — 2026-12-29
+
+- Route-duration invariant: every returned route now respects
+  `MAX_ROUTE_HOURS` (10.5 h driver-day / cold-box planning limit). Before,
+  two operators bypassed the limit every other operator enforces: relocate
+  checked capacity only, and Clarke–Wright vehicle assignment never
+  duration-checked the assigned route (a never-merged far singleton could
+  be dispatched on a round trip over the limit). Measured first on 0.6.0
+  over 60 seeded synthetic dispatch days: 11 of 239 routes over 10.5 h in
+  9 plans, worst 14.85 h. Now relocate refuses moves that push the target
+  route over the limit, and Clarke–Wright trims an over-limit assigned
+  route (dropping the stop whose removal saves the most duration; a
+  dropped stop that fits alone requeues for another vehicle, one that
+  does not fit even alone stays unassigned; an emptied sequence no longer
+  consumes the vehicle). Same sweep after: 0 violating routes, worst
+  10.5 h. Declared loss: planned doses 448,467 -> 444,573 (-3,894,
+  -0.87% — doses previously counted on infeasible over-limit routes),
+  unassigned 810 -> 813, km 72,125.5 -> 71,115.4. `plan_to_dict` routes
+  gain additive `duration_hours`; the Arabic manifest prints route
+  duration. Benchmark: `scripts/route_duration_benchmark.py`,
+  `docs/route-duration.json` (legacy measured live on 0.6.0). Headline
+  benchmark unchanged, declared not re-run; its plans may shift slightly
+  where relocate/CW previously exploited over-limit routes. 31 tests.
+
 ## 0.6.0 — 2026-12-27
 
 - CI dispatch gate: `jalid gate --baseline --candidate` plans both

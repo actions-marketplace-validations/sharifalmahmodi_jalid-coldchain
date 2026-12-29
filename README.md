@@ -82,6 +82,32 @@ planned metrics, thresholds operator choice; 28 tests; headline table
 unchanged, declared not re-run ([docs/ci-gate.json](docs/ci-gate.json),
 `scripts/ci_gate_benchmark.py`, fixtures in `examples/ci-gate/`).
 
+Route-duration invariant (0.7.0): every returned route now respects the
+10.5 h driver-day / cold-box planning limit (`MAX_ROUTE_HOURS`). Before,
+two operators bypassed the limit the rest enforce — relocate checked
+capacity only, and Clarke–Wright vehicle assignment never duration-checked
+the assigned route, so a far singleton could be dispatched on a round trip
+over the limit. Measured first on 0.6.0 over 60 seeded synthetic dispatch
+days: 11 of 239 routes over 10.5 h in 9 of 60 plans, worst 14.85 h. Now
+relocate refuses moves that push the target route over the limit, and
+Clarke–Wright trims an over-limit assigned route (a dropped stop that fits
+alone requeues for another vehicle; one that does not fit even alone stays
+unassigned; an emptied sequence no longer consumes the vehicle). Same sweep
+after: 0 violating routes, worst 10.5 h. Declared loss: planned doses
+448,467 -> 444,573 (-0.87% — doses previously counted on infeasible
+over-limit routes), unassigned 810 -> 813, km 72,125.5 -> 71,115.4.
+`plan_to_dict` routes gain additive `duration_hours` and the Arabic
+manifest prints route duration, so the limit is auditable from the payload.
+Duration is the deterministic planning duration; a realised day with
+closures can still run longer. 31 tests; headline table above unchanged,
+declared not re-run ([docs/route-duration.json](docs/route-duration.json),
+`scripts/route_duration_benchmark.py`).
+
+![Route-duration invariant](docs/screenshots/09-route-duration.png)
+
+*Screenshot: PIL rendering of the real benchmark output in
+docs/route-duration.json.*
+
 ![CI dispatch gate](docs/screenshots/08-ci-gate.png)
 
 ![Job integrity](docs/screenshots/07-job-integrity.png)
