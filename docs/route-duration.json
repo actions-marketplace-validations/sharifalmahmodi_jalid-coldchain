@@ -1,0 +1,31 @@
+{
+  "limit_hours": 10.5,
+  "sweep": "60 synthetic dispatch days, seeds 0..59 (see docstring)",
+  "legacy_0_6_0_measured_live": {
+    "plans": 60,
+    "routes": 239,
+    "violating_routes": 11,
+    "plans_with_violation": 9,
+    "worst_duration_hours": 14.85,
+    "planned_doses": 448467,
+    "demand": 819622,
+    "unassigned": 810,
+    "km": 72125.5,
+    "partial_stops": 21
+  },
+  "current": {
+    "plans": 60,
+    "routes": 239,
+    "violating_routes": 0,
+    "plans_with_violation": 0,
+    "worst_duration_hours": 10.5,
+    "planned_doses": 444573,
+    "demand": 819622,
+    "unassigned": 813,
+    "km": 71115.4,
+    "partial_stops": 21
+  },
+  "planned_doses_delta_vs_legacy": -3894,
+  "km_delta_vs_legacy": -1010.1,
+  "residual": "duration is the deterministic planning duration (road-factor distance at modeled speed + service time); realised days with closures can still run longer -- the limit constrains the plan, it does not guarantee the day"
+}
