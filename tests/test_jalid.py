@@ -393,3 +393,62 @@ def test_gate_cli_exit_codes(tmp_path):
     assert main(["gate", "--baseline", str(b), "--candidate", str(c)]) == 1
     assert main(["gate", "--baseline", str(b),
                  "--candidate", str(tmp_path / "missing.json")]) == 3
+
+
+def test_clarke_wright_never_dispatches_over_duration_limit():
+    # Regression (0.7.0): a never-merged far singleton reached vehicle
+    # assignment unchecked; its round trip alone exceeds MAX_ROUTE_HOURS,
+    # so it must stay unassigned in both CW variants, near stop served.
+    far = Facility("FAR", "Far", "clinic", DEPOT[0] + 1.6, DEPOT[1], 300, "far")
+    near = Facility("NEAR", "Near", "clinic", DEPOT[0] + 0.05, DEPOT[1],
+                    300, "near")
+    lots = [Lot("L", 600, 900.0, 10.0)]
+    for beta in (0.0, 15.0):
+        plan = clarke_wright(DEPOT, "Sanaa", [far, near], lots,
+                             [Vehicle("V", 5000)], lambda h: 25.0, beta)
+        assigned = {s.facility.fid for r in plan.routes for s in r.stops}
+        assert "NEAR" in assigned and "FAR" in plan.unassigned
+        for route in plan.routes:
+            assert route_duration(DEPOT, route) <= 10.5 + 1e-9
+
+
+def test_plan_jalid_duration_invariant_on_seeded_sweep():
+    # Regression (0.7.0): relocate checked capacity only and CW assignment
+    # was unchecked, so 11/239 routes over 10.5 h (worst 14.85 h) were
+    # returned over 60 seeded days (scripts/route_duration_benchmark.py).
+    # Seeds 0..11 include a violating day (seed 8) on 0.6.0.
+    from jalid.simulator import band_of
+    for seed in range(12):
+        rng = random.Random(1000 + seed)
+        facs = []
+        for i in range(rng.choice([16, 24, 32, 40])):
+            lat = DEPOT[0] + rng.uniform(-1.1, 1.1)
+            lon = DEPOT[1] + rng.uniform(-1.1, 1.1)
+            facs.append(Facility(f"F{i}", "x", "clinic", lat, lon,
+                                 rng.randint(100, 900),
+                                 band_of(haversine_km(DEPOT, (lat, lon)))))
+        lots = [Lot("L-short", 3000, 14.0, 3.0), Lot("L-mid", 8000, 120.0, 6.0),
+                Lot("L-long", 12000, 720.0, 10.0)]
+        vehs = [Vehicle(f"V{j}", rng.choice([3000, 4500, 5500]),
+                        coldbox_k=rng.choice([0.035, 0.045, 0.055]))
+                for j in range(rng.choice([3, 4, 5]))]
+        temps = [24 + 7 * max(0.0, 1 - abs(h - 14) / 8) for h in range(24)]
+        plan = plan_jalid(DEPOT, "Sanaa", facs, lots, vehs,
+                          lambda h: temps[int(h) % 24],
+                          JalidConfig(seed=seed))
+        assert plan.routes
+        for route in plan.routes:
+            assert route_duration(DEPOT, route) <= 10.5 + 1e-9
+
+
+def test_duration_reported_in_dict_and_manifest():
+    # 0.7.0: planning duration is auditable from the payload/manifest.
+    facs, lots, vehicles, ambient = sample_day()
+    plan = plan_jalid(DEPOT, "Sanaa", facs, lots, vehicles, ambient)
+    payload = plan_to_dict(plan)
+    assert len(payload["routes"]) == len(plan.routes)
+    for entry, route in zip(payload["routes"], plan.routes):
+        assert entry["duration_hours"] == round(
+            route_duration(DEPOT, route), 2)
+        assert entry["duration_hours"] <= 10.5
+    assert "المدة" in arabic_manifest(plan)
