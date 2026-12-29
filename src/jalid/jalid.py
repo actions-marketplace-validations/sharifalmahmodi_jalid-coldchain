@@ -300,7 +300,16 @@ def _optimise_departure(depot, route: Route, lot_by_id, surv: _Survival) -> None
 
 def _relocate(depot, plan: Plan, lot_by_id, surv: _Survival,
               cfg: JalidConfig, rounds: int = 2) -> None:
-    """Move stops between routes while total expected usable improves."""
+    """Move stops between routes while total expected usable improves.
+
+    A move is only accepted if the target route stays within
+    MAX_ROUTE_HOURS (removing a stop cannot lengthen the source):
+    before 0.7.0 this operator checked capacity only, so it could hand
+    back a route over the driver-day limit that every other operator
+    (greedy insertion, skeletons, second-chance insertion, 2-opt, swaps)
+    had refused -- 11 of 239 routes over 10.5 h, worst 14.85 h, in the
+    seeded sweep in scripts/route_duration_benchmark.py.
+    """
     for _ in range(rounds):
         improved = False
         base = sum(_route_expected(depot, r, lot_by_id, surv) for r in plan.routes)
@@ -313,6 +322,12 @@ def _relocate(depot, plan: Plan, lot_by_id, surv: _Survival,
                     for pos in range(len(target.stops) + 1):
                         route.stops.pop(si)
                         target.stops.insert(pos, stop)
+                        # Removing a stop cannot lengthen the source
+                        # route, so only the target needs the gate.
+                        if route_duration(depot, target) > MAX_ROUTE_HOURS:
+                            target.stops.pop(pos)
+                            route.stops.insert(si, stop)
+                            continue
                         val = sum(_route_expected(depot, r, lot_by_id, surv)
                                   for r in plan.routes)
                         if val > base + 0.5:

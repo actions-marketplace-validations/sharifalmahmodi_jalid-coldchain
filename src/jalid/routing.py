@@ -179,22 +179,46 @@ def clarke_wright(depot, depot_name, facilities, lots, vehicles, ambient_at,
     plan = Plan(depot, depot_name)
     used = set()
     for veh in sorted(vehicles, key=lambda v: -v.capacity):
-        if not seqs:
-            break
-        seq, load_seq = seqs.pop(0), 0
-        take = []
-        for fid in seq:
-            if load_seq + fac[fid].demand <= veh.capacity:
-                take.append(fid)
-                load_seq += fac[fid].demand
-            else:
-                seqs.append([fid])
-        if not take:
+        # A sequence that yields no feasible route (over capacity, or over
+        # the duration limit below) must not consume the vehicle: try the
+        # next sequence for the same vehicle. Attempts are capped because
+        # capacity-trimmed stops requeue as singletons.
+        stops, attempts = [], 0
+        while seqs and not stops and attempts <= len(seqs) + 1:
+            attempts += 1
+            seq, load_seq = seqs.pop(0), 0
+            take = []
+            for fid in seq:
+                if load_seq + fac[fid].demand <= veh.capacity:
+                    take.append(fid)
+                    load_seq += fac[fid].demand
+                else:
+                    seqs.append([fid])
+            if take:
+                stops = two_opt(depot, [Stop(fac[fid]) for fid in take])
+            # Duration gate on the assigned route (0.7.0): merging checked the
+            # merged sequence, but a never-merged singleton (or a capacity-
+            # trimmed subsequence reordered by two_opt) reached assignment
+            # unchecked, so a far facility could be dispatched on a route over
+            # MAX_ROUTE_HOURS. Drop the stop whose removal saves the most
+            # duration until the route fits; a dropped stop that fits alone
+            # goes back for another vehicle, one that does not fit even alone
+            # stays unassigned rather than being dispatched over the limit.
+            while stops and route_duration(
+                    depot, Route(veh, depart_hour, stops)) > MAX_ROUTE_HOURS:
+                base_dur = route_duration(depot, Route(veh, depart_hour, stops))
+                drop = max(range(len(stops)), key=lambda i: base_dur
+                           - route_duration(depot, Route(
+                               veh, depart_hour, stops[:i] + stops[i + 1:])))
+                removed = stops.pop(drop)
+                if route_duration(depot, Route(veh, depart_hour,
+                                               [removed])) <= MAX_ROUTE_HOURS:
+                    seqs.append([removed.facility.fid])
+        if not stops:
             continue
-        stops = [Stop(fac[fid]) for fid in take]
-        route = Route(veh, depart_hour, two_opt(depot, stops))
+        route = Route(veh, depart_hour, stops)
         plan.routes.append(route)
-        used.update(take)
+        used.update(s.facility.fid for s in stops)
     plan.unassigned = [f.fid for f in facilities if f.fid not in used]
     if thermal_beta > 0:
         _assign_lots_survival(plan, lots, ambient_at)

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .domain import Plan
-from .routing import route_arrivals, route_km
+from .routing import route_arrivals, route_duration, route_km
 
 
 def plan_to_dict(plan: Plan) -> dict:
@@ -14,6 +14,10 @@ def plan_to_dict(plan: Plan) -> dict:
             "depart_hour": round(route.depart_hour, 2),
             "load_doses": route.load,
             "km": round(route_km(plan.depot, route), 1),
+            # Planning duration incl. return leg (0.7.0): the driver-day
+            # limit (MAX_ROUTE_HOURS) is auditable from the payload/manifest
+            # instead of only from internal state.
+            "duration_hours": round(route_duration(plan.depot, route), 2),
             "stops": [{
                 "facility_id": s.facility.fid, "name": s.facility.name,
                 "kind": s.facility.kind, "band": s.facility.band,
@@ -46,7 +50,8 @@ def arabic_manifest(plan: Plan) -> str:
     for route in plan.routes:
         arrivals = route_arrivals(plan.depot, route)
         lines.append(f"\nالمركبة {route.vehicle.vid} | الانطلاق {_clock(route.depart_hour)}"
-                     f" | الحمولة {route.load} جرعة | {route_km(plan.depot, route):.0f} كم")
+                     f" | الحمولة {route.load} جرعة | {route_km(plan.depot, route):.0f} كم"
+                     f" | المدة {route_duration(plan.depot, route):.1f} ساعة")
         lines.append("-" * 52)
         for i, (s, a) in enumerate(zip(route.stops, arrivals), 1):
             lots = "، ".join(f"{lid}: {d}" for lid, d in s.allocations)
