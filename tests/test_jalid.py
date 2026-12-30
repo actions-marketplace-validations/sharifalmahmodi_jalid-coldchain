@@ -452,3 +452,171 @@ def test_duration_reported_in_dict_and_manifest():
             route_duration(DEPOT, route), 2)
         assert entry["duration_hours"] <= 10.5
     assert "المدة" in arabic_manifest(plan)
+
+
+def test_decode_json_text_refuses_silent_reinterpretation():
+    # Regression (0.8.0): plain json.loads is last-wins on duplicate keys
+    # and accepts NaN/Infinity, so the 0.4.0 contract validated a dict
+    # whose earlier values had already been silently discarded.
+    import pytest
+    from jalid.request import RequestContractError, decode_json_text
+    assert decode_json_text('{"a": [1, 2.5, "x", null, true]}') == \
+        {"a": [1, 2.5, "x", None, True]}
+    for text, match in [
+            ('{"demand": 300, "demand": 10}', "duplicate JSON object key"),
+            ('{"demand": 300, "\\u0064emand": 10}',
+             "duplicate JSON object key"),
+            ('{"seed": NaN}', "non-standard JSON constant 'NaN'"),
+            ('{"x": Infinity}', "non-standard JSON constant 'Infinity'"),
+            ('{"x": -Infinity}', "non-standard JSON constant '-Infinity'"),
+            ('{"x": 1e999}', "overflows to a non-finite"),
+            ('{"x": ' + "9" * 5000 + '}', "invalid JSON number"),
+            ("[" * 200000 + "]" * 200000, "nested too deeply"),
+            ('{"x": }', "invalid JSON")]:
+        with pytest.raises(RequestContractError, match=match):
+            decode_json_text(text)
+    with pytest.raises(RequestContractError, match="not valid UTF-8"):
+        decode_json_text(b'{"x": "\xff"}')
+
+
+def test_cli_duplicate_keys_refused_exit3_no_plan(tmp_path, capsys):
+    # Regression (0.8.0): "demand": 300, "demand": 10 planned 10 doses
+    # and exited 0 on 0.7.0; gate and network doors were last-wins too.
+    from jalid.cli import main
+    payload = _request_payload()
+    text = json.dumps(payload).replace('"demand": 300',
+                                       '"demand": 300, "demand": 10')
+    dup = tmp_path / "dup.json"; dup.write_text(text)
+    valid = tmp_path / "valid.json"; valid.write_text(json.dumps(payload))
+    assert main(["plan", str(dup)]) == 3
+    captured = capsys.readouterr()
+    assert captured.out == "" and "duplicate" in captured.err
+    assert main(["gate", "--baseline", str(valid),
+                 "--candidate", str(dup)]) == 3
+    captured = capsys.readouterr()
+    assert captured.out == "" and "duplicate" in captured.err
+    # Control: the valid file still plans the full demand.
+    assert main(["plan", str(valid)]) == 0
+    assert json.loads(capsys.readouterr().out)["planned_doses"] == 300
+
+
+def test_network_duplicate_and_nan_refused_exit3(tmp_path, capsys):
+    # Regression (0.8.0): a duplicate element id was counted last-wins and
+    # a NaN latitude was counted as a facility beyond every hub.
+    from jalid.cli import main
+    dup = tmp_path / "dup.json"
+    dup.write_text('{"elements":[{"id":1,"id":2,"lat":15.4,"lon":44.2,'
+                   '"tags":{"amenity":"clinic"}}]}')
+    assert main(["network", str(dup)]) == 3
+    assert "duplicate" in capsys.readouterr().err
+    nan = tmp_path / "nan.json"
+    nan.write_text('{"elements":[{"id":3,"lat":NaN,"lon":44.2,'
+                   '"tags":{"amenity":"hospital"}}]}')
+    assert main(["network", str(nan)]) == 3
+    assert "NaN" in capsys.readouterr().err
+
+
+def test_api_duplicate_and_nan_refused_zero_writes(tmp_path):
+    # Regression (0.8.0): duplicate-key plan returned 201 (10 doses) and
+    # duplicate/NaN job bodies were enqueued 202 on 0.7.0. Refusals must
+    # write nothing: no plan, no job, no audit row.
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from jalid.server import make_handler
+    store = Store(tmp_path / "api.db")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(store))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def post(path, raw):
+        req = urllib.request.Request(base + path, data=raw, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
+
+    try:
+        text = json.dumps(_request_payload())
+        dup = text.replace('"demand": 300', '"demand": 300, "demand": 10')
+        assert post("/api/plan", dup.encode()) == 400
+        assert post("/api/jobs", b'{"kind": "plan", "kind": "plan", '
+                    + text[1:].encode()) == 400
+        assert post("/api/jobs", text.replace('"seed": 11',
+                                              '"seed": NaN').encode()) == 400
+        assert store.stats() == {"facilities": 0, "plans": 0, "jobs": 0,
+                                 "audit_events": 0}
+        assert post("/api/plan", text.encode()) == 201
+        assert store.stats()["plans"] == 1
+    finally:
+        server.shutdown()
+
+
+def test_gate_thresholds_must_be_finite_and_nonnegative(tmp_path, capsys):
+    # Regression (0.8.0): --max-coverage-drop-pp nan (and friends) made
+    # every comparison False, so a 100% -> 3.33% coverage collapse
+    # printed "gate PASS" and exited 0; inf disabled checks, negative
+    # failed identical requests, bool was read as 1.0.
+    import pytest
+    from jalid.cli import main
+    from jalid.domain import InputContractError
+    from jalid.gate import compare_requests
+    base, cand = _gate_bodies()
+    cand["vehicles"] = [{"vid": "V1", "capacity": 10}]
+    for kwargs in ({"max_coverage_drop_pp": float("nan")},
+                   {"max_coverage_drop_pp": float("inf")},
+                   {"max_km_per_dose_increase_pct": -1.0},
+                   {"max_coverage_drop_pp": True},
+                   {"max_unassigned_increase": -1},
+                   {"max_unassigned_increase": 0.5}):
+        with pytest.raises(InputContractError, match="gate threshold"):
+            compare_requests(base, cand, **kwargs)
+    b = tmp_path / "b.json"; c = tmp_path / "c.json"
+    b.write_text(json.dumps(base)); c.write_text(json.dumps(cand))
+    assert main(["gate", "--baseline", str(b), "--candidate", str(c),
+                 "--max-coverage-drop-pp", "nan",
+                 "--max-far-coverage-drop-pp", "nan",
+                 "--max-km-per-dose-increase-pct", "nan"]) == 3
+    captured = capsys.readouterr()
+    assert "PASS" not in captured.out and "gate threshold" in captured.err
+    # Control: a large finite allowance still disables a check by choice.
+    assert compare_requests(
+        base, cand, max_coverage_drop_pp=100.0,
+        max_far_coverage_drop_pp=100.0,
+        max_km_per_dose_increase_pct=100000.0)["passed"] is True
+
+
+def test_sdk_refuses_duplicate_key_response_and_nan_payload():
+    # Regression (0.8.0): the SDK returned {"planned_doses": 10} from a
+    # response whose duplicate keys disagreed (300 vs 10), and would send
+    # NaN literals the API now refuses.
+    import threading
+    import pytest
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from jalid.client import JalidClient
+    from jalid.request import RequestContractError
+
+    class Stub(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            data = b'{"planned_doses": 300, "planned_doses": 10}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    stub = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+    threading.Thread(target=stub.serve_forever, daemon=True).start()
+    try:
+        client = JalidClient(f"http://127.0.0.1:{stub.server_address[1]}")
+        with pytest.raises(RequestContractError, match="duplicate"):
+            client.health()
+        with pytest.raises(ValueError):
+            client.plan("Sanaa", [], [], [],
+                        hourly_temps=[float("nan")] * 24)
+    finally:
+        stub.shutdown()
