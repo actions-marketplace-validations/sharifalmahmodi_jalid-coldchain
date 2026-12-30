@@ -1,10 +1,10 @@
 """Facility-network ingest from OpenStreetMap (ODbL) Overpass exports."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from .domain import haversine_km
+from .request import decode_json_text
 from .simulator import HUBS, band_of
 
 OVERPASS_QUERY = """[out:json][timeout:60];
@@ -17,7 +17,9 @@ out center tags;"""
 
 
 def parse_overpass(path: str | Path) -> list[dict]:
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    # Strict decode (0.8.0): duplicate keys / NaN coordinates in an
+    # export are refused by name, not counted last-wins / "beyond".
+    data = decode_json_text(Path(path).read_bytes())
     out = []
     for e in data.get("elements", []):
         lat = e.get("lat") or e.get("center", {}).get("lat")

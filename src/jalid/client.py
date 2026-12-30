@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import urllib.request
 
+from .request import decode_json_text
+
 
 class JalidClient:
     def __init__(self, base_url: str = "http://localhost:8471", token: str = ""):
@@ -13,11 +15,14 @@ class JalidClient:
     def _call(self, method: str, path: str, payload: dict | None = None):
         req = urllib.request.Request(
             self.base + path, method=method,
-            data=json.dumps(payload).encode() if payload is not None else None,
+            data=(json.dumps(payload, allow_nan=False).encode()
+                  if payload is not None else None),
             headers={"Content-Type": "application/json",
                      **({"Authorization": f"Bearer {self.token}"} if self.token else {})})
         with urllib.request.urlopen(req, timeout=120) as resp:
-            return json.loads(resp.read())
+            # Strict decode (0.8.0): a response with duplicate keys or
+            # NaN constants raises instead of silently last-wins.
+            return decode_json_text(resp.read())
 
     def health(self):
         return self._call("GET", "/health")

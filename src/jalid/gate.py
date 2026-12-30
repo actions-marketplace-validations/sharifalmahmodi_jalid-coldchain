@@ -13,9 +13,20 @@ This is a policy gate over planned metrics, not realised outcomes:
 thresholds are the operator's choice, and passing does not prove field
 performance. Requests are parsed by the same strict contract as the API,
 CLI and worker; anything uninterpretable is refused by name.
+
+0.8.0: thresholds themselves are validated. Before, a NaN threshold made
+every comparison False, so ``--max-coverage-drop-pp nan`` printed
+``gate PASS`` (exit 0) on a candidate collapsing coverage 100% -> 3.33%;
+an infinite threshold silently disabled its check and a negative one
+failed even identical requests. Non-finite, negative, boolean or
+fractional-count thresholds are now refused by name (CLI exit 3) before
+anything is planned. To disable a check, set a large finite allowance.
 """
 from __future__ import annotations
 
+import math
+
+from .domain import InputContractError
 from .jalid import JalidConfig, plan_jalid
 from .request import parse_plan_request
 from .routing import route_km
@@ -56,6 +67,24 @@ def compare_requests(baseline_body, candidate_body, *,
                      max_unassigned_increase: int = 0,
                      max_km_per_dose_increase_pct: float = 10.0) -> dict:
     """Compare candidate against baseline; return metrics + violations."""
+    for name, value in (("max_coverage_drop_pp", max_coverage_drop_pp),
+                        ("max_far_coverage_drop_pp",
+                         max_far_coverage_drop_pp),
+                        ("max_km_per_dose_increase_pct",
+                         max_km_per_dose_increase_pct)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                or not math.isfinite(value) or value < 0:
+            raise InputContractError(
+                f"gate threshold {name} must be a finite number >= 0, "
+                f"got {value!r}")
+    if isinstance(max_unassigned_increase, bool) \
+            or not isinstance(max_unassigned_increase, (int, float)) \
+            or not math.isfinite(max_unassigned_increase) \
+            or int(max_unassigned_increase) != max_unassigned_increase \
+            or max_unassigned_increase < 0:
+        raise InputContractError(
+            "gate threshold max_unassigned_increase must be a whole "
+            f"number >= 0, got {max_unassigned_increase!r}")
     base = plan_metrics(baseline_body)
     cand = plan_metrics(candidate_body)
     violations = []

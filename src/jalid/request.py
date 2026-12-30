@@ -17,9 +17,20 @@ and a worker crash left its job ``running`` forever.
 anything it cannot interpret exactly; it never truncates, coerces strings,
 or invents defaults for fields that were supplied. The only default is a
 documented one: ``hourly_temps`` absent entirely means a flat 26 °C day.
+
+0.8.0 closes the layer underneath: every door decoded JSON *text* with
+plain ``json.loads`` before this contract saw the dict, and ``json.loads``
+is last-wins on duplicate object keys and accepts the non-standard
+constants NaN/Infinity. A file carrying ``"demand": 300, "demand": 10``
+planned 10 doses and exited 0. ``decode_json_text`` is now the single
+decoder for CLI files, API bodies, Overpass exports and SDK responses:
+duplicate keys, non-standard constants, float-overflow literals,
+oversized integer literals and undecodably deep nesting are refused by
+name instead of silently reinterpreted or crashing unnamed.
 """
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 
@@ -37,6 +48,59 @@ _VEHICLE_KEYS = {"vid", "capacity", "coldbox_k"}
 
 class RequestContractError(InputContractError):
     """Raised when a plan request cannot be interpreted exactly."""
+
+
+def _object_no_duplicates(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise RequestContractError(
+                f"duplicate JSON object key {key!r} refused: the earlier "
+                "value would be silently discarded (last-wins); keep "
+                "exactly one")
+        obj[key] = value
+    return obj
+
+
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise RequestContractError(
+            f"JSON number {text!r} overflows to a non-finite value; refused")
+    return value
+
+
+def _no_constant(name: str):
+    raise RequestContractError(
+        f"non-standard JSON constant {name!r} refused; use a finite "
+        "number or null")
+
+
+def decode_json_text(data: str | bytes):
+    """Decode JSON text exactly, or refuse by name (0.8.0).
+
+    Valid JSON decodes to exactly what ``json.loads`` returned before;
+    the refusals are only for text ``json.loads`` silently reinterpreted
+    (duplicate keys, NaN/Infinity constants, float-overflow literals)
+    or crashed on unnamed (oversized integer literals, deep nesting,
+    invalid UTF-8).
+    """
+    try:
+        return json.loads(data, object_pairs_hook=_object_no_duplicates,
+                          parse_float=_finite_float,
+                          parse_constant=_no_constant)
+    except RequestContractError:
+        raise
+    except RecursionError:
+        raise RequestContractError(
+            "JSON nested too deeply to decode safely; refused") from None
+    except UnicodeDecodeError as exc:
+        raise RequestContractError(
+            f"JSON is not valid UTF-8: {exc}") from None
+    except json.JSONDecodeError as exc:
+        raise RequestContractError(f"invalid JSON: {exc}") from None
+    except ValueError as exc:  # e.g. integer literal over the digit limit
+        raise RequestContractError(f"invalid JSON number: {exc}") from None
 
 
 @dataclass

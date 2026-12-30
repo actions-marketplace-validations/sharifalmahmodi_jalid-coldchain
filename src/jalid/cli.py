@@ -63,8 +63,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "demo":
         return _demo(args.hub, args.seed)
     if args.cmd == "network":
-        print(json.dumps(network_summary(parse_overpass(args.overpass_json)),
-                         ensure_ascii=False, indent=2))
+        from .domain import InputContractError
+        try:
+            summary = network_summary(parse_overpass(args.overpass_json))
+        except (OSError, InputContractError) as exc:
+            print(f"network refused: {exc}", file=sys.stderr)
+            return 3
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0
     if args.cmd == "serve":
         from .server import serve
@@ -77,11 +82,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "plan":
         from .domain import InputContractError
         from .jalid import JalidConfig
-        from .request import parse_plan_request
+        from .request import decode_json_text, parse_plan_request
         try:
-            body = json.loads(Path(args.request_json).read_text(encoding="utf-8"))
+            body = decode_json_text(Path(args.request_json).read_bytes())
             req = parse_plan_request(body)
-        except (OSError, json.JSONDecodeError, InputContractError) as exc:
+        except (OSError, InputContractError) as exc:
             print(f"request refused: {exc}", file=sys.stderr)
             return 3
         plan = plan_jalid(req.depot, req.hub, req.facilities, req.lots,
@@ -93,16 +98,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "gate":
         from .domain import InputContractError
         from .gate import compare_requests
+        from .request import decode_json_text
         try:
-            baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
-            candidate = json.loads(Path(args.candidate).read_text(encoding="utf-8"))
+            baseline = decode_json_text(Path(args.baseline).read_bytes())
+            candidate = decode_json_text(Path(args.candidate).read_bytes())
             result = compare_requests(
                 baseline, candidate,
                 max_coverage_drop_pp=args.max_coverage_drop_pp,
                 max_far_coverage_drop_pp=args.max_far_coverage_drop_pp,
                 max_unassigned_increase=args.max_unassigned_increase,
                 max_km_per_dose_increase_pct=args.max_km_per_dose_increase_pct)
-        except (OSError, json.JSONDecodeError, InputContractError) as exc:
+        except (OSError, InputContractError) as exc:
             print(f"gate refused: {exc}", file=sys.stderr)
             return 3
         if args.format == "json":

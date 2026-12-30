@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .domain import InputContractError
 from .jalid import JalidConfig, plan_jalid
 from .report import arabic_manifest, plan_to_dict
-from .request import parse_plan_request
+from .request import decode_json_text, parse_plan_request
 from .store import Store
 
 CONSOLE = """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
@@ -97,9 +97,12 @@ def make_handler(store: Store):
                     remaining -= len(chunk)
                 return self._send(413, {"error": "body too large (max 5MB)"})
             try:
-                body = json.loads(self.rfile.read(length) or b"{}")
-            except (ValueError, json.JSONDecodeError) as exc:
-                return self._send(400, {"error": f"invalid JSON body: {exc}"})
+                # Strict decode (0.8.0): duplicate keys / NaN constants
+                # are refused before anything is planned or enqueued,
+                # so a refusal writes nothing.
+                body = decode_json_text(self.rfile.read(length) or b"{}")
+            except InputContractError as exc:
+                return self._send(400, {"error": str(exc)})
             if self.path == "/api/plan":
                 try:
                     req = parse_plan_request(body)
