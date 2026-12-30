@@ -103,6 +103,38 @@ closures can still run longer. 31 tests; headline table above unchanged,
 declared not re-run ([docs/route-duration.json](docs/route-duration.json),
 `scripts/route_duration_benchmark.py`).
 
+Strict JSON text doors (0.8.0): every door now decodes JSON text with
+one strict decoder (`jalid.request.decode_json_text`) before the 0.4.0
+request contract sees the dict. Before, plain `json.loads` was last-wins
+on duplicate object keys and accepted NaN/Infinity constants: a request
+carrying `"demand": 300, "demand": 10` planned 10 doses and exited 0
+(the 300 silently discarded), a duplicate-key API plan returned 201 and
+duplicate/NaN job bodies were enqueued (202) to fail later in the
+worker, a NaN Overpass latitude was counted as a facility beyond every
+hub, the SDK returned `{"planned_doses": 10}` from a response whose
+duplicate keys disagreed, and oversized integer literals / deeply
+nested JSON crashed the CLI unnamed. Gate thresholds were likewise
+unvalidated: `--max-coverage-drop-pp nan` (and friends) made every
+comparison False, so a candidate collapsing coverage 100% -> 3.33%
+printed `gate PASS` and exited 0. Now duplicate keys, non-standard
+constants, float-overflow literals (1e999), oversized integers and deep
+nesting are refused by name at every door (CLI exit 3, API HTTP 400 with
+zero writes, SDK raises), and non-finite/negative/boolean gate
+thresholds are refused before planning. Declared breaking change:
+payloads relying on last-wins duplicates, NaN/Infinity literals, or
+infinite/negative gate thresholds now fail closed — keep one value per
+key, use finite numbers, and disable a gate check with a large finite
+allowance. Valid payloads decode to the identical dict: the control
+plan is byte-identical to its 0.7.0 recording (stdout + manifest
+sha256). 37 tests; headline table above unchanged, declared not re-run
+([docs/text-door.json](docs/text-door.json),
+`scripts/text_door_benchmark.py`).
+
+![Strict JSON text doors](docs/screenshots/10-text-door.png)
+
+*Screenshot: PIL rendering of the real benchmark output in
+docs/text-door.json.*
+
 ![Route-duration invariant](docs/screenshots/09-route-duration.png)
 
 *Screenshot: PIL rendering of the real benchmark output in

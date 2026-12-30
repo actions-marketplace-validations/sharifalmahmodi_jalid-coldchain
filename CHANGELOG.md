@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.8.0 — 2026-12-30
+
+- Strict JSON text doors: one strict decoder
+  (`jalid.request.decode_json_text`) for CLI plan/gate/network files, API
+  bodies, Overpass exports and SDK responses, underneath the 0.4.0
+  request contract. Before, plain `json.loads` was last-wins on
+  duplicate object keys and accepted the non-standard constants
+  NaN/Infinity: `"demand": 300, "demand": 10` planned 10 doses and
+  exited 0, a duplicate-key API plan returned 201, duplicate/NaN job
+  bodies were enqueued (202), a NaN Overpass latitude counted as a
+  facility beyond every hub, the SDK silently last-won a duplicate-key
+  response, and oversized integer literals (5000 digits) and deeply
+  nested JSON crashed the CLI with unnamed `ValueError`/`RecursionError`.
+  Now all of these — plus float-overflow literals such as `1e999` and
+  invalid UTF-8 — are refused by name: CLI exit 3 (including `network`,
+  which previously tracebacked on a missing/undecodable file), API
+  HTTP 400 with zero writes (plans/jobs/audit unchanged), SDK raises;
+  the SDK also refuses to send NaN/Infinity payloads. Gate thresholds
+  are validated too: non-finite, negative, boolean or fractional-count
+  thresholds are refused before planning — before, NaN thresholds made
+  every comparison False and a 100% -> 3.33% coverage collapse printed
+  `gate PASS` (exit 0), infinite thresholds silently disabled checks,
+  and a negative threshold failed identical requests. Declared breaking
+  changes: last-wins duplicate keys, NaN/Infinity literals and
+  infinite/negative gate thresholds now fail closed; disable a gate
+  check with a large finite allowance instead. Valid payloads decode to
+  the identical dict — control plan byte-identical to its 0.7.0
+  recording (stdout + Arabic manifest sha256 in the benchmark).
+  Benchmark: `scripts/text_door_benchmark.py`, `docs/text-door.json`
+  (legacy measured live on 0.7.0; bars B1-B5). Residual: quantities
+  remain unbounded above and structurally malformed Overpass elements
+  still raise unnamed. Headline benchmark unchanged, declared not
+  re-run. 37 tests.
+
 ## 0.7.0 — 2026-12-29
 
 - Route-duration invariant: every returned route now respects
